@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Threat Analyzer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --surface2:  #1c2128;
+    --border:    #30363d;
+    --text:      #c9d1d9;
+    --muted:     #6e7681;
+    --accent:    #58a6ff;
+
+    --clean:     #3fb950;
+    --low:       #d29922;
+    --medium:    #db6d28;
+    --high:      #f85149;
+    --critical:  #ff7b72;
+
+    --clean-bg:  rgba(63,185,80,.12);
+    --low-bg:    rgba(210,153,34,.12);
+    --medium-bg: rgba(219,109,40,.12);
+    --high-bg:   rgba(248,81,73,.12);
+    --critical-bg: rgba(255,123,114,.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700; font-size: 15px; color: var(--accent);
+  }
+  .logo svg { width: 24px; height: 24px; }
+  .header-meta { font-size: 12px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+
+  /* ── Main layout ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 32px; }
+
+  /* ── Upload zone ── */
+  .upload-section { margin-bottom: 32px; }
+
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 48px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    background: var(--surface);
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(88,166,255,.05);
+  }
+  .upload-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .upload-icon { font-size: 40px; margin-bottom: 12px; }
+  .upload-zone h2 { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .upload-zone p { color: var(--muted); font-size: 13px; }
+
+  .demo-buttons {
+    display: flex; gap: 12px; margin-top: 20px; justify-content: center;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 500;
+    cursor: pointer; border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); transition: all .15s; text-decoration: none;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn-primary:hover { opacity: .85; color: #000; }
+  .btn-demo-benign { border-color: var(--clean); color: var(--clean); }
+  .btn-demo-benign:hover { background: var(--clean-bg); }
+  .btn-demo-malicious { border-color: var(--high); color: var(--high); }
+  .btn-demo-malicious:hover { background: var(--high-bg); }
+
+  /* ── Loading ── */
+  #loading {
+    display: none; text-align: center; padding: 48px;
+    font-family: 'JetBrains Mono', monospace; color: var(--accent);
+  }
+  .spinner {
+    width: 40px; height: 40px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .8s linear infinite; margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Results ── */
+  #results { display: none; }
+
+  /* Risk banner */
+  .risk-banner {
+    border-radius: 12px; padding: 24px 28px;
+    display: flex; align-items: center; gap: 24px;
+    margin-bottom: 24px; border: 1px solid;
+  }
+  .risk-banner.CLEAN    { background: var(--clean-bg);    border-color: var(--clean);    }
+  .risk-banner.LOW      { background: var(--low-bg);      border-color: var(--low);      }
+  .risk-banner.MEDIUM   { background: var(--medium-bg);   border-color: var(--medium);   }
+  .risk-banner.HIGH     { background: var(--high-bg);     border-color: var(--high);     }
+  .risk-banner.CRITICAL { background: var(--critical-bg); border-color: var(--critical); }
+
+  .risk-level {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 32px; font-weight: 700; min-width: 120px;
+  }
+  .risk-banner.CLEAN    .risk-level { color: var(--clean); }
+  .risk-banner.LOW      .risk-level { color: var(--low); }
+  .risk-banner.MEDIUM   .risk-level { color: var(--medium); }
+  .risk-banner.HIGH     .risk-level { color: var(--high); }
+  .risk-banner.CRITICAL .risk-level { color: var(--critical); }
+
+  .risk-info h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .risk-info p  { color: var(--muted); font-size: 13px; }
+
+  .score-display {
+    margin-left: auto; text-align: right;
+  }
+  .score-number {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 48px; font-weight: 700; line-height: 1;
+  }
+  .score-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  /* Score bar */
+  .score-bar-wrap { margin-bottom: 24px; }
+  .score-bar {
+    height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden;
+    position: relative;
+  }
+  .score-bar-fill {
+    height: 100%; border-radius: 4px; transition: width .6s ease;
+  }
+  .score-bar-sections {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--muted); margin-top: 4px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Grid */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+
+  @media (max-width: 768px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    main { padding: 16px; }
+    .score-number { font-size: 32px; }
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+  }
+  .card h3 {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--muted); margin-bottom: 16px;
+  }
+
+  /* File info */
+  .file-info-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .file-info-row:last-child { border: none; }
+  .file-info-row .label { color: var(--muted); font-size: 12px; }
+  .file-info-row .value { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text); word-break: break-all; text-align: right; max-width: 60%; }
+
+  /* Score breakdown */
+  .score-breakdown { display: flex; gap: 16px; }
+  .score-part { flex: 1; text-align: center; padding: 12px; background: var(--surface2); border-radius: 8px; }
+  .score-part .num { font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 700; color: var(--accent); }
+  .score-part .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Findings */
+  .findings-section { margin-bottom: 24px; }
+  .findings-section h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+
+  .finding-item {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px;
+    border-left: 3px solid;
+  }
+  .finding-item.critical { border-left-color: var(--critical); }
+  .finding-item.high     { border-left-color: var(--high); }
+  .finding-item.medium   { border-left-color: var(--medium); }
+  .finding-item.low      { border-left-color: var(--low); }
+  .finding-item.info     { border-left-color: var(--muted); }
+
+  .severity-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 4px; white-space: nowrap; flex-shrink: 0;
+  }
+  .severity-badge.critical { background: var(--critical-bg); color: var(--critical); }
+  .severity-badge.high     { background: var(--high-bg);     color: var(--high); }
+  .severity-badge.medium   { background: var(--medium-bg);   color: var(--medium); }
+  .severity-badge.low      { background: var(--low-bg);      color: var(--low); }
+  .severity-badge.info     { background: var(--surface2);    color: var(--muted); }
+
+  .finding-content { flex: 1; }
+  .finding-content .title { font-weight: 500; color: var(--text); font-size: 13px; }
+  .finding-content .detail { font-size: 12px; color: var(--muted); margin-top: 3px; font-family: 'JetBrains Mono', monospace; }
+  .finding-content .cat-badge {
+    display: inline-block; font-size: 10px; color: var(--accent);
+    background: rgba(88,166,255,.1); padding: 1px 6px; border-radius: 3px; margin-right: 6px;
+  }
+
+  .score-pill {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    color: var(--muted); background: var(--surface2);
+    padding: 2px 8px; border-radius: 4px; flex-shrink: 0;
+  }
+
+  /* Dynamic events */
+  .event-item {
+    padding: 10px 14px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  }
+  .event-type { color: var(--accent); font-weight: 600; }
+  .event-detail { color: var(--muted); margin-top: 2px; }
+
+  /* Metadata */
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .meta-item { padding: 8px 12px; background: var(--surface2); border-radius: 6px; }
+  .meta-item .key { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .meta-item .val { font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--text); word-break: break-all; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 10px 16px; font-size: 13px; cursor: pointer; color: var(--muted);
+    border-bottom: 2px solid transparent; transition: all .15s; background: none; border-top: none; border-left: none; border-right: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Error */
+  .error-box {
+    background: var(--high-bg); border: 1px solid var(--high);
+    border-radius: 8px; padding: 16px; color: var(--high);
+    font-family: 'JetBrains Mono', monospace; font-size: 13px;
+    display: none; margin-bottom: 16px;
+  }
+
+  /* Hash display */
+  .hash { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+
+  /* Verdict icons */
+  .verdict-icon { font-size: 36px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="12" y1="18" x2="12" y2="12"/>
+      <line x1="9" y1="15" x2="15" y2="15"/>
+    </svg>
+    PDF Threat Analyzer
+  </div>
+  <div class="header-meta">v1.0 · Statička + Dinamička analiza</div>
+</header>
+
+<main>
+
+  <!-- Upload -->
+  <div class="upload-section">
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".pdf">
+      <div class="upload-icon">📄</div>
+      <h2>Prevucite PDF ili kliknite za upload</h2>
+      <p>Maksimalna veličina: 50MB · Samo .pdf fajlovi</p>
+    </div>
+
+    <div class="demo-buttons">
+      <span style="color:var(--muted);font-size:13px;align-self:center">Demo primeri:</span>
+      <button class="btn btn-demo-benign" onclick="runDemo('benign')">
+        ✅ Benigni PDF
+      </button>
+      <button class="btn btn-demo-malicious" onclick="runDemo('malicious')">
+        ☠️ Maliciozni PDF
+      </button>
+    </div>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div id="loadingText">Analiza u toku...</div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <!-- Risk banner -->
+    <div class="risk-banner" id="riskBanner">
+      <div class="verdict-icon" id="verdictIcon"></div>
+      <div>
+        <div class="risk-level" id="riskLevel">—</div>
+        <div class="risk-info">
+          <h1 id="riskTitle">—</h1>
+          <p id="riskDesc">—</p>
+        </div>
+      </div>
+      <div class="score-display">
+        <div class="score-number" id="scoreNumber">0</div>
+        <div class="score-label">Risk Score / 100</div>
+      </div>
+    </div>
+
+    <!-- Score bar -->
+    <div class="score-bar-wrap card" style="margin-bottom:24px">
+      <h3>Kompozitni skor rizika</h3>
+      <div style="display:flex;gap:16px;margin-bottom:12px">
+        <div style="flex:1">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Statički skor</div>
+          <div class="score-bar"><div class="score-bar-fill" id="staticBar" style="background:var(--accent)"></div></div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Dinamički skor</div>
+          <div class="score-bar"><div class="score-bar-fill" id="dynamicBar" style="background:#d29922"></div></div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Ukupni skor</div>
+          <div class="score-bar"><div class="score-bar-fill" id="totalBar"></div></div>
+        </div>
+      </div>
+      <div class="score-bar-sections">
+        <span style="color:var(--clean)">0 CLEAN</span>
+        <span style="color:var(--low)">20 LOW</span>
+        <span style="color:var(--medium)">40 MEDIUM</span>
+        <span style="color:var(--high)">65 HIGH</span>
+        <span style="color:var(--critical)">85 CRITICAL 100</span>
+      </div>
+    </div>
+
+    <!-- File info + score breakdown -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>Informacije o fajlu</h3>
+        <div id="fileInfoGrid"></div>
+      </div>
+      <div class="card">
+        <h3>Breakdown skora</h3>
+        <div class="score-breakdown" id="scoreBreakdown"></div>
+        <div style="margin-top:16px" id="statsGrid"></div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('findings')">
+        🔍 Nalazi (<span id="findingsCount">0</span>)
+      </button>
+      <button class="tab" onclick="showTab('dynamic')">
+        ⚡ Dinamička analiza (<span id="eventsCount">0</span>)
+      </button>
+      <button class="tab" onclick="showTab('metadata')">
+        📋 Metadata
+      </button>
+      <button class="tab" onclick="showTab('hashes')">
+        🔐 Hash-evi
+      </button>
+    </div>
+
+    <!-- Tab: Findings -->
+    <div class="tab-content active" id="tab-findings">
+      <div class="findings-section">
+        <div id="findingsList"></div>
+        <div id="noFindings" style="display:none;padding:32px;text-align:center;color:var(--muted)">
+          ✅ Nema pronađenih indikatora pretnji
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Dynamic -->
+    <div class="tab-content" id="tab-dynamic">
+      <div id="dynamicList"></div>
+      <div id="noDynamic" style="display:none;padding:32px;text-align:center;color:var(--muted)">
+        Nema dinamičkih događaja
+      </div>
+    </div>
+
+    <!-- Tab: Metadata -->
+    <div class="tab-content" id="tab-metadata">
+      <div class="meta-grid" id="metaGrid"></div>
+    </div>
+
+    <!-- Tab: Hashes -->
+    <div class="tab-content" id="tab-hashes">
+      <div class="card">
+        <h3>Kriptografski otisci</h3>
+        <div id="hashGrid"></div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+
+</main>
+
+<script>
+const API = 'http://localhost:5050';
+let currentTab = 'findings';
+
+// ── File upload ──
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) uploadFile(e.target.files[0]);
+});
+
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.endsWith('.pdf')) uploadFile(f);
+  else showError('Samo PDF fajlovi su podržani.');
+});
+
+async function uploadFile(file) {
+  showLoading('Analiza: ' + file.name + '...');
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch(API + '/analyze', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    renderResults(data);
+  } catch(e) {
+    hideLoading();
+    showError('Greška: ' + e.message + ' · Proverite da li je server pokrenut.');
+  }
+}
+
+async function runDemo(type) {
+  showLoading('Učitavanje ' + (type === 'benign' ? 'benignog' : 'malicioznog') + ' demo primera...');
+  try {
+    const r = await fetch(API + '/demo');
+    const data = await r.json();
+    const key = type + '_demo.pdf';
+    if (data[key] && !data[key].error) renderResults(data[key]);
+    else throw new Error(data[key]?.error || 'Nepoznata greška');
+  } catch(e) {
+    hideLoading();
+    showError('Demo greška: ' + e.message);
+  }
+}
+
+// ── Render results ──
+function renderResults(d) {
+  hideLoading();
+  hideError();
+  document.getElementById('results').style.display = 'block';
+
+  // Risk banner
+  const banner = document.getElementById('riskBanner');
+  banner.className = 'risk-banner ' + d.risk_level;
+  document.getElementById('riskLevel').textContent = d.risk_level;
+  document.getElementById('scoreNumber').textContent = d.total_score;
+  document.getElementById('verdictIcon').textContent = verdictIcon(d.risk_level);
+
+  const titles = {
+    CLEAN: 'Dokument je bezbedan',
+    LOW:   'Nizak rizik',
+    MEDIUM:'Umeren rizik',
+    HIGH:  'Visok rizik - preporučuje se oprez',
+    CRITICAL: 'KRITIČNA PRETNJA - ne otvarajte dokument!'
+  };
+  const descs = {
+    CLEAN: 'Nisu detektovani indikatori pretnji.',
+    LOW:   'Pronađeni su manji sumnjivi indikatori.',
+    MEDIUM:'Dokument sadrži više sumnjivih karakteristika.',
+    HIGH:  'Detektovani su ozbiljni malware indikatori.',
+    CRITICAL: 'Dokument sadrži aktivne exploit vektore i malware potpise.'
+  };
+  document.getElementById('riskTitle').textContent = titles[d.risk_level] || d.risk_level;
+  document.getElementById('riskDesc').textContent = descs[d.risk_level] || '';
+
+  // Bars
+  const barColor = riskColor(d.risk_level);
+  document.getElementById('staticBar').style.width  = d.static_score + '%';
+  document.getElementById('dynamicBar').style.width = d.dynamic_score + '%';
+  const totalFill = document.getElementById('totalBar');
+  totalFill.style.width = d.total_score + '%';
+  totalFill.style.background = barColor;
+
+  // File info
+  const sizeKB = (d.file_size / 1024).toFixed(1);
+  document.getElementById('fileInfoGrid').innerHTML = [
+    ['Naziv', d.filename],
+    ['Veličina', sizeKB + ' KB'],
+    ['PDF verzija', d.pdf_version],
+    ['Stranice', d.page_count],
+    ['Enkriptovan', d.is_encrypted ? '⚠️ Da' : 'Ne'],
+    ['Vreme analize', d.analysis_time + 's'],
+  ].map(([l,v]) => `<div class="file-info-row"><span class="label">${l}</span><span class="value">${v}</span></div>`).join('');
+
+  // Score breakdown
+  document.getElementById('scoreBreakdown').innerHTML = `
+    <div class="score-part">
+      <div class="num" style="color:var(--accent)">${d.static_score}</div>
+      <div class="lbl">Statički skor</div>
+    </div>
+    <div class="score-part">
+      <div class="num" style="color:#d29922">${d.dynamic_score}</div>
+      <div class="lbl">Dinamički skor</div>
+    </div>
+    <div class="score-part">
+      <div class="num" style="color:${barColor}">${d.total_score}</div>
+      <div class="lbl">Ukupno</div>
+    </div>`;
+
+  const s = d.statistics;
+  document.getElementById('statsGrid').innerHTML = [
+    ['Ukupno objekata', s.total_objects || 0],
+    ['JS objekti', s.javascript_objects || 0],
+    ['Embedded fajlovi', s.embedded_files || 0],
+    ['URL-ovi', (s.urls_found||[]).length],
+  ].map(([l,v]) => `<div class="file-info-row"><span class="label">${l}</span><span class="value">${v}</span></div>`).join('');
+
+  // Findings
+  document.getElementById('findingsCount').textContent = d.findings.length;
+  const fl = document.getElementById('findingsList');
+  const noF = document.getElementById('noFindings');
+  if (!d.findings.length) {
+    fl.innerHTML = ''; noF.style.display = 'block';
+  } else {
+    noF.style.display = 'none';
+    fl.innerHTML = d.findings.map(f => `
+      <div class="finding-item ${f.severity}">
+        <span class="severity-badge ${f.severity}">${f.severity}</span>
+        <div class="finding-content">
+          <div class="title">
+            <span class="cat-badge">${f.category}</span>${f.description}
+          </div>
+          ${f.detail ? `<div class="detail">${escHtml(f.detail.substring(0,120))}</div>` : ''}
+        </div>
+        <span class="score-pill">+${f.score_contribution}</span>
+      </div>`).join('');
+  }
+
+  // Dynamic events
+  document.getElementById('eventsCount').textContent = d.dynamic_events.length;
+  const dl = document.getElementById('dynamicList');
+  const noD = document.getElementById('noDynamic');
+  if (!d.dynamic_events.length) {
+    dl.innerHTML = ''; noD.style.display = 'block';
+  } else {
+    noD.style.display = 'none';
+    dl.innerHTML = d.dynamic_events.map(ev => `
+      <div class="event-item">
+        <div class="event-type">▶ ${ev.type}</div>
+        <div class="event-detail">${ev.description}${ev.detail ? ' · ' + ev.detail : ''}</div>
+      </div>`).join('');
+  }
+
+  // Metadata
+  const mg = document.getElementById('metaGrid');
+  const metaEntries = Object.entries(d.metadata).filter(([k]) => !k.startsWith('parse'));
+  if (!metaEntries.length) {
+    mg.innerHTML = '<div style="color:var(--muted);padding:16px">Metadata nisu pronađeni ili nisu dostupni</div>';
+  } else {
+    mg.innerHTML = metaEntries.map(([k,v]) => `
+      <div class="meta-item">
+        <div class="key">${k.replace('/','')}</div>
+        <div class="val">${escHtml(String(v).substring(0,100))}</div>
+      </div>`).join('');
+  }
+
+  // Hashes
+  document.getElementById('hashGrid').innerHTML = `
+    <div class="file-info-row">
+      <span class="label">SHA-256</span>
+      <span class="hash">${d.sha256}</span>
+    </div>
+    <div class="file-info-row">
+      <span class="label">MD5</span>
+      <span class="hash">${d.md5}</span>
+    </div>`;
+
+  // Scroll to results
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ── Tabs ──
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const tabs = ['findings','dynamic','metadata','hashes'];
+    t.classList.toggle('active', tabs[i] === name);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// ── Helpers ──
+function riskColor(level) {
+  return {CLEAN:'#3fb950',LOW:'#d29922',MEDIUM:'#db6d28',HIGH:'#f85149',CRITICAL:'#ff7b72'}[level] || '#58a6ff';
+}
+function verdictIcon(level) {
+  return {CLEAN:'✅',LOW:'⚠️',MEDIUM:'🟠',HIGH:'🔴',CRITICAL:'☠️'}[level] || '❓';
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function showLoading(msg) {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('loadingText').textContent = msg || 'Analiza u toku...';
+  document.getElementById('results').style.display = 'none';
+  hideError();
+}
+function hideLoading() { document.getElementById('loading').style.display = 'none'; }
+function showError(msg) {
+  const b = document.getElementById('errorBox');
+  b.textContent = '⚠ ' + msg;
+  b.style.display = 'block';
+}
+function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+</script>
+</body>
+</html>
